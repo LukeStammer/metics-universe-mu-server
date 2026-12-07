@@ -1,0 +1,9 @@
+{
+  "networkName": "Metics Universe (MU) Network",
+  "nodes": [
+    { "id": "mu-hub", "domain": "metics-universe.com", "role": "Primary Ecosystem Portal" },
+    { "id": "metics-club", "domain": "metics.club", "role": "HTML5 / 3D Tactical Arena" },
+    { "id": "daric-world", "domain": "daric.world", "role": "3D World Renderer & Sandbox" },
+    { "id": "derics-biz", "domain": "derics.biz", "role": "Marketplace & Partner Portal" }
+  ]
+}
