@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Metics Universe (MU) Network Node</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0b0e14; color: #e2e8f0; padding: 2rem; max-width: 800px; margin: auto; }
+    h1 { color: #38bdf8; }
+    input { padding: 0.6rem; width: 70%; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #fff; }
+    button { padding: 0.6rem 1.2rem; border-radius: 6px; border: none; background: #38bdf8; color: #0b0e14; font-weight: bold; cursor: pointer; }
+    pre { background: #1e293b; padding: 1rem; border-radius: 8px; overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <h1>Metics Universe (MU) Network Node</h1>
+  <p>Connected: <strong>metics-universe.com</strong> | <strong>metics.club</strong> | <strong>daric.world</strong> | <strong>derics.biz</strong></p>
+  <input id="q" placeholder="Search JSON worlds or HTML5 games..." />
+  <button onclick="runSearch()">Search Node</button>
+  <pre id="out">Loading network nodes...</pre>
+  <script>
+    fetch('/api/network').then(r => r.json()).then(d => document.getElementById('out').textContent = JSON.stringify(d, null, 2));
+    function runSearch() {
+      const q = document.getElementById('q').value;
+      fetch('/api/search?q=' + encodeURIComponent(q)).then(r => r.json()).then(d => document.getElementById('out').textContent = JSON.stringify(d, null, 2));
+    }
+  </script>
+</body>
+</html>
