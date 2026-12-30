@@ -18,11 +18,18 @@ async function startFixture(t, { token, nodes } = {}) {
   await fs.writeFile(path.join(assetsDir, 'world.json'), JSON.stringify({ world: 'athens' }));
   const nodesPath = path.join(root, 'network-nodes.json');
   await fs.writeFile(nodesPath, JSON.stringify(nodes || { networkName: 'Test MU', nodes: [] }));
+  const worldsPath = path.join(root, 'worlds.json');
+  await fs.writeFile(worldsPath, JSON.stringify({
+    worlds: [{ id: 'hyper', name: 'HyperEarth', status: 'planned' }],
+    connections: [{ from: 'hyper', to: 'docks', type: 'travel' }],
+    services: [{ id: 'forge', name: 'MU Forge', status: 'planned' }]
+  }));
 
   const instance = createServer({
     env: { API_WRITE_TOKEN: token, ALLOWED_ORIGINS: 'https://game.example' },
     publicDir,
-    nodesPath
+    nodesPath,
+    worldsPath
   });
   await new Promise(resolve => instance.server.listen(0, '127.0.0.1', resolve));
   const address = instance.server.address();
@@ -78,10 +85,15 @@ test('returns health, network, and searchable game/asset data', async t => {
   const { baseUrl } = await startFixture(t);
   const health = await fetch(`${baseUrl}/healthz`);
   const network = await fetch(`${baseUrl}/api/network`);
+  const worlds = await fetch(`${baseUrl}/api/worlds`);
   const search = await fetch(`${baseUrl}/api/search?q=athens`);
 
   assert.deepEqual(await health.json(), { status: 'ok' });
   assert.equal((await network.json()).networkName, 'Test MU');
+  const catalog = await worlds.json();
+  assert.equal(catalog.worlds[0].id, 'hyper');
+  assert.equal(catalog.connections[0].to, 'docks');
+  assert.equal(catalog.services[0].name, 'MU Forge');
   const results = await search.json();
   assert.equal(results.jsonAssets[0].endpoint, '/api/assets/world');
   assert.equal(results.html5Games.length, 0);
@@ -133,7 +145,7 @@ test('relays state only to joined Socket.IO rooms', async t => {
   const sender = await openPollingSocket(baseUrl);
   const receiver = await openPollingSocket(baseUrl);
 
-  await sender.send('join-node', 'match_1');
+  await sender.send('join-world', 'match_1');
   await receiver.send('join-node', 'match_1');
   await sender.send('sync-state', { room: 'match_1', payload: { tick: 7 } });
   const [event, state] = await receiver.receive();

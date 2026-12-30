@@ -1,0 +1,66 @@
+{
+  "networkName": "Metics Universe (MU) Network",
+  "worlds": [
+    {
+      "id": "hyperearth",
+      "name": "Derics HyperEarth Travel Sandbox",
+      "kind": "travel-sandbox",
+      "status": "planned",
+      "entryUrl": "https://www.derics.biz",
+      "description": "Travel hub and sandbox entry point for the MU world network."
+    },
+    {
+      "id": "multiverse",
+      "name": "MU Multiverse",
+      "kind": "world-hub",
+      "status": "planned",
+      "description": "Shared hub linking MU-created destinations."
+    },
+    {
+      "id": "city-streets",
+      "name": "City Streets",
+      "kind": "city-world",
+      "status": "planned",
+      "description": "A city destination within the MU Multiverse."
+    },
+    {
+      "id": "orbital-casino",
+      "name": "Orbital Casino and Space Station",
+      "kind": "space-station",
+      "status": "planned",
+      "description": "An orbital casino destination and space-station world."
+    },
+    {
+      "id": "space-docks",
+      "name": "Space Docks and Travel Sandbox",
+      "kind": "travel-hub",
+      "status": "planned",
+      "description": "A docking area for travel between sandbox worlds and the orbital station."
+    }
+  ],
+  "connections": [
+    { "from": "hyperearth", "to": "multiverse", "type": "portal" },
+    { "from": "multiverse", "to": "hyperearth", "type": "portal" },
+    { "from": "hyperearth", "to": "space-docks", "type": "travel" },
+    { "from": "space-docks", "to": "hyperearth", "type": "travel" },
+    { "from": "multiverse", "to": "city-streets", "type": "world" },
+    { "from": "city-streets", "to": "multiverse", "type": "world" },
+    { "from": "multiverse", "to": "orbital-casino", "type": "world" },
+    { "from": "orbital-casino", "to": "multiverse", "type": "world" },
+    { "from": "multiverse", "to": "space-docks", "type": "travel" },
+    { "from": "space-docks", "to": "multiverse", "type": "travel" },
+    { "from": "city-streets", "to": "space-docks", "type": "travel" },
+    { "from": "space-docks", "to": "city-streets", "type": "travel" },
+    { "from": "orbital-casino", "to": "space-docks", "type": "dock" },
+    { "from": "space-docks", "to": "orbital-casino", "type": "dock" }
+  ],
+  "services": [
+    {
+      "id": "mu-forge",
+      "name": "MU Forge",
+      "kind": "world-creator",
+      "status": "planned",
+      "description": "Future creator app for building and publishing linked 3D worlds."
+    }
+  ]
+}
