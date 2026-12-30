@@ -7,17 +7,29 @@ Node.js server for the Metics Universe network portal, JSON assets, HTML5 games,
 Requires Node.js 18 or newer.
 
 ```sh
-npm install
+npm ci
 npm start
 ```
 
 Open `http://localhost:3000`. The home page is served from `config/public/index.html`. Put game folders under `config/public/games/<game-name>/` and JSON assets under `config/public/data/assets/`.
 
-## Deploy for free on Render
+## Render rollout plan
+
+The same repository build is used for the initial test and a later paid upgrade. There is no separate production game build checked in yet: `config/worlds.json` is the saved world-map/catalog, and its destinations remain marked `planned` until actual game builds are added.
+
+### Initial free test
 
 The included `render.yaml` defines a free Render web service. In Render, choose **New → Blueprint**, connect this GitHub repository, and approve the service created from the blueprint. Render installs the locked dependencies with `npm ci` and starts with `npm start`.
 
-After deployment, check the service's `/healthz` URL, `/api/network`, and `/api/search`. Free Render services can sleep when idle, so the first request after inactivity may be slow. Their local storage is ephemeral: files uploaded through `POST /api/assets/:id` may disappear after a restart or deploy. Keep game builds and important assets in Git or use durable external storage for uploads.
+Render supplies `PORT`; the server listens on `0.0.0.0`. After deployment, check `/healthz`, `/api/network`, `/api/worlds`, and `/api/search` on the generated service URL. Then add `www.derics.biz` in Render's custom-domain settings and apply the DNS records Render shows. Configure `ALLOWED_ORIGINS` with the exact HTTPS origins for each MU site. Set `API_WRITE_TOKEN` only if you intend to use protected write endpoints.
+
+The free service can sleep while idle, making its first request slow, and local storage is ephemeral. Files written through `POST /api/assets/:id` can disappear after restarts or deploys; keep important assets in Git or use durable external storage.
+
+### Later paid upgrade
+
+Keep the same `npm ci`, `npm start`, `/healthz`, world IDs, and game URLs when upgrading the Render service plan. A paid always-on single instance removes free-tier sleeping but does not by itself make Socket.IO state shared or durable. Before running multiple instances, add a shared Socket.IO adapter (such as Redis), configure sticky sessions if polling transport is enabled, and move durable user/game data to a database or object store. Back up that data and load-test with the actual game clients before increasing traffic.
+
+This Node.js process hosts static browser files and relays small multiplayer state messages; it does not render 3D scenes. For older devices, optimize each game build (asset size, texture resolution, draw calls, and client update frequency). Keep messages under the server's 64 KiB state limit and send state deltas rather than full worlds. Do not expect the free server to run an MU Layer 1/2/3 chain: integrate a separately hosted chain/RPC and audited contracts if Web3 features are added.
 
 Both write endpoints (`POST /api/assets/:id` and `POST /api/github-sync`) require an `Authorization: Bearer <token>` header. Set a strong `API_WRITE_TOKEN` secret in Render before using them; until then, they return `503` and remain disabled. Set `ALLOWED_ORIGINS` to a comma-separated list of the exact origins hosting browser clients.
 
