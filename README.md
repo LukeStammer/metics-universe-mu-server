@@ -62,3 +62,16 @@ The home page automatically lists each game folder that contains an `index.html`
 This server does not mint NFTs, verify wallet ownership, process payments, or provide blockchain security. For an NFT game, store public metadata JSON in the assets folder and link the game's UI to the chain/marketplace contract using its canonical network and contract address. Do not store wallet private keys or signing secrets on this server. Validate ownership and transactions through the relevant chain or a separately audited service.
 
 There is no quantum storage in this build. Standard JSON snapshots, gzip compression, a SHA-256 archive checksum, and backups are the practical portable storage path.
+
+## Web3 integration research
+
+Public GitHub project documentation reviewed on 2026-12-30:
+
+- [MUD](https://github.com/latticexyz/mud) describes itself as a framework for autonomous worlds and EVM applications, including storage, upgrades, delegation, and frontend data sync. Consider it if MU chooses an EVM-compatible chain.
+- [Dojo](https://github.com/dojoengine/dojo) targets provable games and applications using Cairo/Starknet. It is an alternative to MUD, not an add-on to install alongside it.
+- [thirdweb's TypeScript SDK](https://github.com/thirdweb-dev/js) provides browser/mobile wallet and contract tooling, including account abstraction. A client ID/provider configuration is required; server secret keys must stay server-side.
+- [IPFS Kubo](https://github.com/ipfs/kubo) is content-addressed file storage, not a realtime game database. Its README recommends at least 6 GB RAM and 2 CPU cores for optimal operation, so do not run a Kubo node on the Render Free game service.
+
+Recommended separation: keep movement, chat, and live inputs on the realtime server; use Redis for cross-instance Socket.IO delivery when scaling; keep scores, missions, inventory, and save records in a durable database; serve large 3D assets through object storage/CDN or pinned IPFS CIDs. Put only ownership, trades, and selected reward/achievement proofs on a chosen low-cost chain. Do not write every player movement/frame on-chain. Store asset CIDs and hashes so builds can be checked and moved between hosts.
+
+No wallet provider or chain has been selected, so this repository does not yet include a wallet SDK, smart contracts, NFT minting, or AI provider. Choose one chain and test wallet flow, fees, indexing, recovery, and moderation before adding dependencies or real-money/play-to-earn behavior. A free AI plan is not a dependable production service; keep AI generation optional, protect provider keys, and never send wallet secrets or private player data to a model.
