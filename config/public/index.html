@@ -22,11 +22,19 @@
   <input id="q" type="search" placeholder="Search games..." />
   <p id="status" role="status">Loading games...</p>
   <section id="games" class="grid" aria-label="Hosted games"></section>
+  <h2>Connected worlds</h2>
+  <p id="world-status" role="status">Loading world map...</p>
+  <section id="worlds" class="grid" aria-label="Connected MU worlds"></section>
+  <h2>World creator</h2>
+  <section id="services" class="grid" aria-label="MU world creator services"></section>
   <h2>MU Network sites</h2>
   <section id="nodes" class="grid" aria-label="MU Network sites"></section>
   <script>
     const gamesElement = document.getElementById('games');
     const statusElement = document.getElementById('status');
+    const worldStatusElement = document.getElementById('world-status');
+    const worldsElement = document.getElementById('worlds');
+    const servicesElement = document.getElementById('services');
     const nodesElement = document.getElementById('nodes');
 
     function renderGames(games) {
@@ -52,6 +60,64 @@
     document.getElementById('q').addEventListener('input', () => {
       loadGames().catch(error => { statusElement.textContent = error.message; });
     });
+
+    fetch('/api/worlds')
+      .then(response => {
+        if (!response.ok) throw new Error('Could not load the MU world map.');
+        return response.json();
+      })
+      .then(catalog => {
+        const worldsById = new Map(catalog.worlds.map(world => [world.id, world]));
+        for (const world of catalog.worlds) {
+          const card = document.createElement('article');
+          card.className = 'card';
+          card.id = `world-${world.id}`;
+          const title = document.createElement('h3');
+          title.textContent = world.name;
+          const details = document.createElement('p');
+          details.textContent = `${world.kind} · ${world.status}`;
+          const description = document.createElement('p');
+          description.textContent = world.description;
+          card.append(title, details, description);
+          if (world.entryUrl) {
+            const entry = document.createElement('a');
+            entry.href = world.entryUrl;
+            entry.textContent = 'Open website';
+            card.append(entry);
+          }
+          const connections = catalog.connections.filter(connection => connection.from === world.id);
+          if (connections.length) {
+            const list = document.createElement('ul');
+            for (const connection of connections) {
+              const destination = worldsById.get(connection.to);
+              if (!destination) continue;
+              const item = document.createElement('li');
+              const link = document.createElement('a');
+              link.href = `#world-${destination.id}`;
+              link.textContent = `${destination.name} (${connection.type})`;
+              item.append(link);
+              list.append(item);
+            }
+            card.append(list);
+          }
+          worldsElement.append(card);
+        }
+        worldStatusElement.textContent = `${catalog.worlds.length} worlds in the map; listed statuses show what is not built yet.`;
+
+        for (const service of catalog.services) {
+          const card = document.createElement('article');
+          card.className = 'card';
+          const title = document.createElement('h3');
+          title.textContent = service.name;
+          const details = document.createElement('p');
+          details.textContent = `${service.kind} · ${service.status}`;
+          const description = document.createElement('p');
+          description.textContent = service.description;
+          card.append(title, details, description);
+          servicesElement.append(card);
+        }
+      })
+      .catch(error => { worldStatusElement.textContent = error.message; });
 
     fetch('/api/network')
       .then(response => {

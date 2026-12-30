@@ -29,6 +29,12 @@ The free service is one sleeping instance, not a horizontally scaled game cluste
 
 Run the HTTP/API regression tests with `npm test`.
 
+## MU connected-world map
+
+`GET /api/worlds` serves the editable destination graph in `config/worlds.json`. The current map records HyperEarth as the Derics travel entry, the Multiverse hub, City Streets, the orbital casino/space station, and space docks. Its `planned` statuses are intentional: the graph is a navigation/catalog contract, not a claim that those 3D worlds have been built. MU Forge is listed as a planned creator service.
+
+World clients can join a shared world room with `socket.emit('join-world', worldId)` and relay bounded state using `socket.emit('sync-state', { room: worldId, payload })`. Use the same stable world ID in the catalog and client. The server relays state; it does not render worlds, persist sessions, or provide L1/L2/L3 chain infrastructure.
+
 ## Linking MU games, assets, and NFTs
 
 The home page automatically lists each game folder that contains an `index.html`; add a build under `config/public/games/<slug>/` and it appears at `/games/<slug>/`. Keep each build's client assets inside that folder or use versioned public URLs. `GET /api/search` returns hosted game URLs and JSON assets. Add an asset JSON file under `config/public/data/assets/` and it is served at `/api/assets/<id>`; use the protected write endpoint only for temporary uploads.

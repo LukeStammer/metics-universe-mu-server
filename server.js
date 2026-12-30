@@ -16,7 +16,8 @@ const ROOM_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
 function createServer({
   env = process.env,
   publicDir = path.join(__dirname, 'config', 'public'),
-  nodesPath = path.join(__dirname, 'config', 'network-nodes.json')
+  nodesPath = path.join(__dirname, 'config', 'network-nodes.json'),
+  worldsPath = path.join(__dirname, 'config', 'worlds.json')
 } = {}) {
   const app = express();
   const server = http.createServer(app);
@@ -74,6 +75,14 @@ function createServer({
       if (error.code === 'ENOENT') {
         return res.json({ status: 'online', timestamp: new Date().toISOString(), nodes: [] });
       }
+      next(error);
+    }
+  });
+
+  app.get('/api/worlds', async (req, res, next) => {
+    try {
+      res.json(JSON.parse(await fs.promises.readFile(worldsPath, 'utf8')));
+    } catch (error) {
       next(error);
     }
   });
@@ -167,7 +176,7 @@ function createServer({
 
   io.on('connection', socket => {
     const joinedRooms = new Set();
-    socket.on('join-node', room => {
+    const joinRoom = room => {
       if (typeof room !== 'string' || !ROOM_NAME.test(room)) {
         socket.emit('sync-error', { error: 'Invalid room name' });
         return;
@@ -178,7 +187,9 @@ function createServer({
       }
       socket.join(room);
       joinedRooms.add(room);
-    });
+    };
+    socket.on('join-node', joinRoom);
+    socket.on('join-world', joinRoom);
 
     socket.on('sync-state', message => {
       if (!message || typeof message !== 'object' || Array.isArray(message)) {
