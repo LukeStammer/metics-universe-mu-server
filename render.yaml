@@ -3,6 +3,6 @@ services:
     name: metics-universe-mu-server
     runtime: node
     plan: free
-    buildCommand: npm install
+    buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /healthz
