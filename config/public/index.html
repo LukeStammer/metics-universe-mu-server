@@ -13,6 +13,8 @@
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
     .card { padding: 1rem; border: 1px solid #334155; border-radius: 8px; background: #111827; }
     #status { color: #94a3b8; }
+    #chat-log { max-height: 16rem; overflow: auto; padding-left: 1.5rem; }
+    #chat-form { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
   </style>
 </head>
 <body>
@@ -29,6 +31,25 @@
   <section id="services" class="grid" aria-label="MU world creator services"></section>
   <h2>MU Network sites</h2>
   <section id="nodes" class="grid" aria-label="MU Network sites"></section>
+  <h2>World chat preview</h2>
+  <p>Anonymous demo chat; messages are temporary and not account-verified.</p>
+  <label for="chat-room">World room</label>
+  <select id="chat-room">
+    <option value="hyperearth">HyperEarth</option>
+    <option value="multiverse">Multiverse</option>
+    <option value="city-streets">City Streets</option>
+    <option value="orbital-casino">Orbital Casino / Space Station</option>
+    <option value="space-docks">Space Docks</option>
+  </select>
+  <ol id="chat-log" aria-live="polite"></ol>
+  <form id="chat-form">
+    <label for="chat-name">Name</label>
+    <input id="chat-name" maxlength="32" placeholder="Guest" />
+    <label for="chat-text">Message</label>
+    <input id="chat-text" maxlength="1000" required placeholder="Say hello..." />
+    <button type="submit">Send</button>
+  </form>
+  <script src="/socket.io/socket.io.js"></script>
   <script>
     const gamesElement = document.getElementById('games');
     const statusElement = document.getElementById('status');
@@ -36,6 +57,39 @@
     const worldsElement = document.getElementById('worlds');
     const servicesElement = document.getElementById('services');
     const nodesElement = document.getElementById('nodes');
+    const chatRoomElement = document.getElementById('chat-room');
+    const chatLogElement = document.getElementById('chat-log');
+    const chatStatus = document.createElement('p');
+    chatStatus.setAttribute('role', 'status');
+    document.getElementById('chat-form').before(chatStatus);
+    const chatSocket = io();
+
+    function joinChatRoom() {
+      chatSocket.emit('join-world', chatRoomElement.value);
+      chatStatus.textContent = `Joining ${chatRoomElement.value}...`;
+      chatLogElement.replaceChildren();
+    }
+
+    chatSocket.on('connect', joinChatRoom);
+    chatSocket.on('world-joined', ({ room }) => { chatStatus.textContent = `Connected to ${room}.`; });
+    chatSocket.on('chat-message', message => {
+      if (message.room !== chatRoomElement.value) return;
+      const line = document.createElement('li');
+      line.textContent = `${message.name}: ${message.text}`;
+      chatLogElement.append(line);
+      while (chatLogElement.children.length > 50) chatLogElement.firstElementChild.remove();
+    });
+    chatSocket.on('chat-error', error => { chatStatus.textContent = error.error; });
+    chatRoomElement.addEventListener('change', joinChatRoom);
+    document.getElementById('chat-form').addEventListener('submit', event => {
+      event.preventDefault();
+      chatSocket.emit('chat-message', {
+        room: chatRoomElement.value,
+        name: document.getElementById('chat-name').value,
+        text: document.getElementById('chat-text').value
+      });
+      document.getElementById('chat-text').value = '';
+    });
 
     function renderGames(games) {
       gamesElement.replaceChildren();

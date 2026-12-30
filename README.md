@@ -47,8 +47,18 @@ Run the HTTP/API regression tests with `npm test`.
 
 World clients can join a shared world room with `socket.emit('join-world', worldId)` and relay bounded state using `socket.emit('sync-state', { room: worldId, payload })`. Use the same stable world ID in the catalog and client. The server relays state; it does not render worlds, persist sessions, or provide L1/L2/L3 chain infrastructure.
 
+## World saves and demo chat
+
+The owner-only save API stores JSON snapshots at `PUT /api/saves/:id`, reads them at `GET /api/saves/:id`, and exports a gzip-compressed JSON backup at `GET /api/saves/:id/export.gz`. All three routes require `Authorization: Bearer <API_WRITE_TOKEN>`. Saves are limited to 1 MiB. Keep this secret on a trusted server/admin tool—never put it in a browser game. This is not customer login, per-user permissions, or a production account system.
+
+Set `DATA_DIR` to the storage root; the server writes snapshots under `DATA_DIR/world-saves/`. The default is local `data/`. Render Free storage is temporary, so snapshots can disappear after restarts or deploys. A paid host needs a persistent disk or external object/database storage, with `DATA_DIR` set to its mounted path. The current backup is `.json.gz`, not a ZIP archive; the server intentionally does not extract untrusted ZIP files. Large world assets should live in object storage/CDN rather than being posted as JSON.
+
+The portal includes anonymous room chat using `chat-message` after joining a world. It is a demo relay, limited per connection, not moderated, not persisted, and not tied to verified player accounts. Add account authentication, moderation, and abuse controls before exposing it as a customer service.
+
 ## Linking MU games, assets, and NFTs
 
 The home page automatically lists each game folder that contains an `index.html`; add a build under `config/public/games/<slug>/` and it appears at `/games/<slug>/`. Keep each build's client assets inside that folder or use versioned public URLs. `GET /api/search` returns hosted game URLs and JSON assets. Add an asset JSON file under `config/public/data/assets/` and it is served at `/api/assets/<id>`; use the protected write endpoint only for temporary uploads.
 
 This server does not mint NFTs, verify wallet ownership, process payments, or provide blockchain security. For an NFT game, store public metadata JSON in the assets folder and link the game's UI to the chain/marketplace contract using its canonical network and contract address. Do not store wallet private keys or signing secrets on this server. Validate ownership and transactions through the relevant chain or a separately audited service.
+
+There is no quantum storage in this build. Standard JSON snapshots, gzip compression, a SHA-256 archive checksum, and backups are the practical portable storage path.

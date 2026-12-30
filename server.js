@@ -7,22 +7,30 @@ const helmet = require('helmet');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('node:zlib');
 
 const MAX_JSON_BYTES = '1mb';
+const MAX_SAVE_BYTES = 1024 * 1024;
 const MAX_STATE_BYTES = 64 * 1024;
+const MAX_CHAT_TEXT_BYTES = 1000;
 const MAX_ROOMS_PER_SOCKET = 20;
+const CHAT_WINDOW_MS = 10_000;
+const MAX_CHAT_MESSAGES_PER_WINDOW = 12;
 const ROOM_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
+const SAVE_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 
 function createServer({
   env = process.env,
   publicDir = path.join(__dirname, 'config', 'public'),
   nodesPath = path.join(__dirname, 'config', 'network-nodes.json'),
-  worldsPath = path.join(__dirname, 'config', 'worlds.json')
+  worldsPath = path.join(__dirname, 'config', 'worlds.json'),
+  dataDir = env.DATA_DIR || path.join(__dirname, 'data')
 } = {}) {
   const app = express();
   const server = http.createServer(app);
   const gamesDir = path.join(publicDir, 'games');
   const assetsDir = path.join(publicDir, 'data', 'assets');
+  const savesDir = path.join(dataDir, 'world-saves');
   const allowedOrigins = (env.ALLOWED_ORIGINS || 'https://metics-universe.com,https://www.metics-universe.com,https://metics.club,https://daric.world,https://derics.biz,https://www.derics.biz')
     .split(',')
     .map(origin => origin.trim())
@@ -42,10 +50,10 @@ function createServer({
   app.use('/games', express.static(gamesDir, { fallthrough: true, maxAge: '1h' }));
   app.use(express.static(publicDir, { maxAge: '1h' }));
 
-  function requireWriteToken(req, res, next) {
+  function requireApiToken(req, res, next) {
     const expected = env.API_WRITE_TOKEN;
     if (!expected) {
-      return res.status(503).json({ error: 'Write access is not configured' });
+      return res.status(503).json({ error: 'API access is not configured' });
     }
 
     const provided = req.get('authorization') || '';
@@ -60,7 +68,7 @@ function createServer({
   }
 
   function validateId(id) {
-    return /^[a-zA-Z0-9_-]{1,64}$/.test(id);
+    return SAVE_ID.test(id);
   }
 
   app.get('/healthz', (req, res) => {
@@ -82,6 +90,55 @@ function createServer({
   app.get('/api/worlds', async (req, res, next) => {
     try {
       res.json(JSON.parse(await fs.promises.readFile(worldsPath, 'utf8')));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get('/api/saves/:id/export.gz', requireApiToken, async (req, res, next) => {
+    if (!validateId(req.params.id)) return res.status(400).json({ error: 'Invalid save id' });
+    try {
+      const saved = await fs.promises.readFile(path.join(savesDir, `${req.params.id}.json`));
+      const archive = zlib.gzipSync(saved);
+      res
+        .set('X-Archive-SHA256', crypto.createHash('sha256').update(archive).digest('hex'))
+        .type('application/gzip')
+        .attachment(`${req.params.id}.json.gz`)
+        .send(archive);
+    } catch (error) {
+      if (error.code === 'ENOENT') return res.status(404).json({ error: 'World save not found' });
+      next(error);
+    }
+  });
+
+  app.get('/api/saves/:id', requireApiToken, async (req, res, next) => {
+    if (!validateId(req.params.id)) return res.status(400).json({ error: 'Invalid save id' });
+    try {
+      res.json(JSON.parse(await fs.promises.readFile(path.join(savesDir, `${req.params.id}.json`), 'utf8')));
+    } catch (error) {
+      if (error.code === 'ENOENT') return res.status(404).json({ error: 'World save not found' });
+      next(error);
+    }
+  });
+
+  app.put('/api/saves/:id', requireApiToken, async (req, res, next) => {
+    if (!validateId(req.params.id)) return res.status(400).json({ error: 'Invalid save id' });
+    if (!req.is('application/json')) return res.status(415).json({ error: 'Content-Type must be application/json' });
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      return res.status(400).json({ error: 'World save must be a JSON object' });
+    }
+
+    const world = JSON.stringify(req.body);
+    if (Buffer.byteLength(world) > MAX_SAVE_BYTES) {
+      return res.status(413).json({ error: 'World save is too large' });
+    }
+    const save = JSON.stringify({ id: req.params.id, updatedAt: new Date().toISOString(), world: req.body });
+    const temporaryPath = path.join(savesDir, `${req.params.id}.${crypto.randomUUID()}.tmp`);
+    try {
+      await fs.promises.mkdir(savesDir, { recursive: true });
+      await fs.promises.writeFile(temporaryPath, save, { mode: 0o600 });
+      await fs.promises.rename(temporaryPath, path.join(savesDir, `${req.params.id}.json`));
+      res.json({ saved: true, id: req.params.id, bytes: Buffer.byteLength(save) });
     } catch (error) {
       next(error);
     }
@@ -140,7 +197,7 @@ function createServer({
     }
   });
 
-  app.post('/api/assets/:id', requireWriteToken, async (req, res, next) => {
+  app.post('/api/assets/:id', requireApiToken, async (req, res, next) => {
     if (!validateId(req.params.id)) return res.status(400).json({ error: 'Invalid asset id' });
     if (!req.is('application/json')) return res.status(415).json({ error: 'Content-Type must be application/json' });
     try {
@@ -155,7 +212,7 @@ function createServer({
     }
   });
 
-  app.post('/api/github-sync', requireWriteToken, (req, res) => {
+  app.post('/api/github-sync', requireApiToken, (req, res) => {
     io.emit('network:repo-updated', { timestamp: new Date().toISOString() });
     res.status(200).json({ synced: true });
   });
@@ -176,6 +233,8 @@ function createServer({
 
   io.on('connection', socket => {
     const joinedRooms = new Set();
+    let chatWindowStartedAt = Date.now();
+    let chatMessageCount = 0;
     const joinRoom = room => {
       if (typeof room !== 'string' || !ROOM_NAME.test(room)) {
         socket.emit('sync-error', { error: 'Invalid room name' });
@@ -187,6 +246,7 @@ function createServer({
       }
       socket.join(room);
       joinedRooms.add(room);
+      socket.emit('world-joined', { room });
     };
     socket.on('join-node', joinRoom);
     socket.on('join-world', joinRoom);
@@ -213,6 +273,43 @@ function createServer({
         return;
       }
       socket.to(room).emit('state-updated', { id: socket.id, payload });
+    });
+
+    socket.on('chat-message', message => {
+      if (!message || typeof message !== 'object' || Array.isArray(message)) {
+        socket.emit('chat-error', { error: 'Invalid chat message' });
+        return;
+      }
+      const { room, text } = message;
+      if (typeof room !== 'string' || !joinedRooms.has(room)) {
+        socket.emit('chat-error', { error: 'Join the room before chatting' });
+        return;
+      }
+      if (typeof text !== 'string' || !text.trim() || Buffer.byteLength(text) > MAX_CHAT_TEXT_BYTES) {
+        socket.emit('chat-error', { error: 'Chat text must be 1,000 bytes or less' });
+        return;
+      }
+      const now = Date.now();
+      if (now - chatWindowStartedAt >= CHAT_WINDOW_MS) {
+        chatWindowStartedAt = now;
+        chatMessageCount = 0;
+      }
+      if (chatMessageCount >= MAX_CHAT_MESSAGES_PER_WINDOW) {
+        socket.emit('chat-error', { error: 'Chat rate limit reached' });
+        return;
+      }
+      chatMessageCount += 1;
+      const cleanName = typeof message.name === 'string'
+        ? message.name.trim().replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 32)
+        : '';
+      const name = cleanName || `Player-${socket.id.slice(0, 6)}`;
+      io.to(room).emit('chat-message', {
+        room,
+        id: socket.id,
+        name,
+        text: text.trim(),
+        sentAt: new Date(now).toISOString()
+      });
     });
   });
 
