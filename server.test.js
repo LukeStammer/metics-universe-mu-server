@@ -1,0 +1,147 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { createServer } = require('./server');
+
+async function startFixture(t, { token, nodes } = {}) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mu-server-test-'));
+  const publicDir = path.join(root, 'public');
+  const assetsDir = path.join(publicDir, 'data', 'assets');
+  const gamesDir = path.join(publicDir, 'games', 'demo');
+  await fs.mkdir(assetsDir, { recursive: true });
+  await fs.mkdir(gamesDir, { recursive: true });
+  await fs.mkdir(path.join(publicDir, 'games', 'unfinished'));
+  await fs.writeFile(path.join(publicDir, 'index.html'), '<h1>MU</h1>');
+  await fs.writeFile(path.join(gamesDir, 'index.html'), '<h1>Demo game</h1>');
+  await fs.writeFile(path.join(assetsDir, 'world.json'), JSON.stringify({ world: 'athens' }));
+  const nodesPath = path.join(root, 'network-nodes.json');
+  await fs.writeFile(nodesPath, JSON.stringify(nodes || { networkName: 'Test MU', nodes: [] }));
+
+  const instance = createServer({
+    env: { API_WRITE_TOKEN: token, ALLOWED_ORIGINS: 'https://game.example' },
+    publicDir,
+    nodesPath
+  });
+  await new Promise(resolve => instance.server.listen(0, '127.0.0.1', resolve));
+  const address = instance.server.address();
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  t.after(async () => {
+    await new Promise(resolve => instance.io.close(resolve));
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  return { baseUrl };
+}
+
+async function openPollingSocket(baseUrl) {
+  const endpoint = `${baseUrl}/socket.io/?EIO=4&transport=polling`;
+  const opening = await fetch(`${endpoint}&t=${Date.now()}`);
+  const sid = JSON.parse((await opening.text()).slice(1)).sid;
+  const url = `${endpoint}&sid=${encodeURIComponent(sid)}`;
+  await fetch(url, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '40' });
+  const connected = await fetch(`${url}&t=${Date.now()}`);
+  assert.match(await connected.text(), /^40/);
+
+  return {
+    async send(event, ...args) {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'text/plain' },
+        body: `42${JSON.stringify([event, ...args])}`
+      });
+      assert.equal(response.status, 200);
+    },
+    async receive() {
+      const response = await fetch(`${url}&t=${Date.now()}`);
+      const packet = await response.text();
+      assert.match(packet, /^42/);
+      return JSON.parse(packet.slice(2));
+    }
+  };
+}
+
+test('serves the portal and static HTML5 games', async t => {
+  const { baseUrl } = await startFixture(t);
+  const portal = await fetch(baseUrl);
+  const game = await fetch(`${baseUrl}/games/demo/`);
+
+  assert.equal(portal.status, 200);
+  assert.match(await portal.text(), /MU/);
+  assert.equal(game.status, 200);
+  assert.match(await game.text(), /Demo game/);
+});
+
+test('returns health, network, and searchable game/asset data', async t => {
+  const { baseUrl } = await startFixture(t);
+  const health = await fetch(`${baseUrl}/healthz`);
+  const network = await fetch(`${baseUrl}/api/network`);
+  const search = await fetch(`${baseUrl}/api/search?q=athens`);
+
+  assert.deepEqual(await health.json(), { status: 'ok' });
+  assert.equal((await network.json()).networkName, 'Test MU');
+  const results = await search.json();
+  assert.equal(results.jsonAssets[0].endpoint, '/api/assets/world');
+  assert.equal(results.html5Games.length, 0);
+  const allResults = await (await fetch(`${baseUrl}/api/search`)).json();
+  assert.equal(allResults.html5Games[0].playUrl, '/games/demo/index.html');
+});
+
+test('protects asset writes and rejects invalid asset ids', async t => {
+  const { baseUrl } = await startFixture(t, { token: 'test-secret' });
+  const denied = await fetch(`${baseUrl}/api/assets/new-world`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ world: 'new' })
+  });
+  const saved = await fetch(`${baseUrl}/api/assets/new-world`, {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer test-secret',
+      'content-type': 'application/json'
+    },
+    body: JSON.stringify({ world: 'new' })
+  });
+  const invalid = await fetch(`${baseUrl}/api/assets/bad%20id`);
+
+  assert.equal(denied.status, 401);
+  assert.equal(saved.status, 200);
+  assert.deepEqual(await (await fetch(`${baseUrl}/api/assets/new-world`)).json(), { world: 'new' });
+  assert.equal(invalid.status, 400);
+  const unsupportedBody = await fetch(`${baseUrl}/api/assets/empty`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer test-secret' }
+  });
+  assert.equal(unsupportedBody.status, 415);
+  const sync = await fetch(`${baseUrl}/api/github-sync`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer test-secret' }
+  });
+  assert.deepEqual(await sync.json(), { synced: true });
+});
+
+test('leaves write endpoints disabled when no token is configured', async t => {
+  const { baseUrl } = await startFixture(t);
+  const response = await fetch(`${baseUrl}/api/github-sync`, { method: 'POST' });
+  assert.equal(response.status, 503);
+});
+
+test('relays state only to joined Socket.IO rooms', async t => {
+  const { baseUrl } = await startFixture(t);
+  const sender = await openPollingSocket(baseUrl);
+  const receiver = await openPollingSocket(baseUrl);
+
+  await sender.send('join-node', 'match_1');
+  await receiver.send('join-node', 'match_1');
+  await sender.send('sync-state', { room: 'match_1', payload: { tick: 7 } });
+  const [event, state] = await receiver.receive();
+  assert.equal(event, 'state-updated');
+  assert.deepEqual(state.payload, { tick: 7 });
+
+  await sender.send('sync-state', { room: 'other-match', payload: {} });
+  const [errorEvent, error] = await sender.receive();
+  assert.equal(errorEvent, 'sync-error');
+  assert.match(error.error, /Join the room/);
+});

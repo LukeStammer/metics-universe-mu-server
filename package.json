@@ -4,7 +4,8 @@
   "description": "Unified Node.js HTML5 Gaming & Asset Sync Server for the Metics Universe (MU) Network",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test"
   },
   "dependencies": {
     "cors": "^2.8.5",

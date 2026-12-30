@@ -2,27 +2,76 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Metics Universe (MU) Network Node</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MU Gaming Network</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #0b0e14; color: #e2e8f0; padding: 2rem; max-width: 800px; margin: auto; }
-    h1 { color: #38bdf8; }
-    input { padding: 0.6rem; width: 70%; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #fff; }
-    button { padding: 0.6rem 1.2rem; border-radius: 6px; border: none; background: #38bdf8; color: #0b0e14; font-weight: bold; cursor: pointer; }
-    pre { background: #1e293b; padding: 1rem; border-radius: 8px; overflow-x: auto; }
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #0b0e14; color: #e2e8f0; }
+    body { max-width: 960px; margin: auto; padding: 2rem 1rem; }
+    h1, h2 { color: #38bdf8; }
+    input { box-sizing: border-box; width: min(100%, 32rem); padding: 0.7rem; border: 1px solid #334155; border-radius: 6px; background: #1e293b; color: white; }
+    a { color: #7dd3fc; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+    .card { padding: 1rem; border: 1px solid #334155; border-radius: 8px; background: #111827; }
+    #status { color: #94a3b8; }
   </style>
 </head>
 <body>
-  <h1>Metics Universe (MU) Network Node</h1>
-  <p>Connected: <strong>metics-universe.com</strong> | <strong>metics.club</strong> | <strong>daric.world</strong> | <strong>derics.biz</strong></p>
-  <input id="q" placeholder="Search JSON worlds or HTML5 games..." />
-  <button onclick="runSearch()">Search Node</button>
-  <pre id="out">Loading network nodes...</pre>
+  <h1>MU Gaming Network</h1>
+  <p>HTML5 game hosting and multiplayer sessions for Metics Universe.</p>
+  <label for="q">Find a hosted game</label><br />
+  <input id="q" type="search" placeholder="Search games..." />
+  <p id="status" role="status">Loading games...</p>
+  <section id="games" class="grid" aria-label="Hosted games"></section>
+  <h2>MU Network sites</h2>
+  <section id="nodes" class="grid" aria-label="MU Network sites"></section>
   <script>
-    fetch('/api/network').then(r => r.json()).then(d => document.getElementById('out').textContent = JSON.stringify(d, null, 2));
-    function runSearch() {
-      const q = document.getElementById('q').value;
-      fetch('/api/search?q=' + encodeURIComponent(q)).then(r => r.json()).then(d => document.getElementById('out').textContent = JSON.stringify(d, null, 2));
+    const gamesElement = document.getElementById('games');
+    const statusElement = document.getElementById('status');
+    const nodesElement = document.getElementById('nodes');
+
+    function renderGames(games) {
+      gamesElement.replaceChildren();
+      for (const game of games) {
+        const card = document.createElement('article');
+        card.className = 'card';
+        const link = document.createElement('a');
+        link.href = game.playUrl;
+        link.textContent = game.slug;
+        card.append(link);
+        gamesElement.append(card);
+      }
+      statusElement.textContent = games.length ? `${games.length} playable game(s) hosted here.` : 'No playable builds are installed yet.';
     }
+
+    async function loadGames() {
+      const response = await fetch(`/api/search?q=${encodeURIComponent(document.getElementById('q').value)}`);
+      if (!response.ok) throw new Error('Could not load hosted games.');
+      renderGames((await response.json()).html5Games);
+    }
+
+    document.getElementById('q').addEventListener('input', () => {
+      loadGames().catch(error => { statusElement.textContent = error.message; });
+    });
+
+    fetch('/api/network')
+      .then(response => {
+        if (!response.ok) throw new Error('Could not load MU Network sites.');
+        return response.json();
+      })
+      .then(network => {
+        for (const node of network.nodes) {
+          const card = document.createElement('article');
+          card.className = 'card';
+          const link = document.createElement('a');
+          link.href = `https://${node.domain}`;
+          link.textContent = node.domain;
+          card.append(link, document.createTextNode(` — ${node.role}`));
+          nodesElement.append(card);
+        }
+      })
+      .catch(error => { nodesElement.textContent = error.message; });
+
+    loadGames().catch(error => { statusElement.textContent = error.message; });
   </script>
 </body>
 </html>
